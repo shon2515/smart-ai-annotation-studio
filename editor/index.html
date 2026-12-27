@@ -1,0 +1,143 @@
+<!doctype html><meta charset="utf-8">
+<style>
+*{box-sizing:border-box}body{margin:0;color:#203347;font:14px system-ui;background:white}header,footer{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:9px 0}
+button,select{border:1px solid #c8d6dc;background:white;color:#16324b;border-radius:7px;padding:8px;cursor:pointer}button:hover,.active{background:#def5ef}#save{background:#08796c;color:white;margin-left:auto}canvas{display:block;margin:auto;width:100%;height:clamp(360px,55vw,720px);touch-action:none;cursor:crosshair}section{background:#122434;border-radius:10px;padding:8px}p{margin:4px 0 10px;color:#50647a}#state{font-weight:600;color:#a45513}
+#focus{background:#d4f6ef;color:#085c52;font-weight:bold}#zoom{min-width:46px;text-align:center}input{accent-color:#08796c;vertical-align:middle}nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:5px 0 10px}
+</style>
+<header><select id="cls"></select><button id="box">Box</button><button id="poly">Polygon</button><button id="finish">Finish polygon</button><button id="edit">Edit</button><button id="undo">Undo</button><button id="insert">Add point</button><button id="remove">Delete point</button><button id="del">Delete object</button><button id="save">Save changes</button><button id="advance" style="background:#153a4a;color:white">Save, review &amp; next</button></header>
+<nav><button id="focus">Zoom to object</button><button id="minus">−</button><b id="zoom">100%</b><button id="plus">+</button><button id="fit">Fit image</button><button id="pan">Pan</button><label>Point size <input id="size" type="range" min="1" max="9" value="4"></label><label><input type="checkbox" id="outline"> Outline only</label></nav>
+<p id="tip"></p><section><canvas id="cv"></canvas></section>
+<footer><select id="objects"></select><button id="rename">Apply class</button><label><input type="checkbox" id="hide"> Original</label><span id="area"></span><span id="state"></span></footer>
+<script>
+const $=id=>document.getElementById(id), cv=$('cv'),g=cv.getContext('2d'),img=new Image()
+function post(type,v={}){parent.postMessage({isStreamlitMessage:true,type:'streamlit:'+type,...v},'*')}
+function resize(){post('setFrameHeight',{height:document.body.scrollHeight+8})}
+new ResizeObserver(resize).observe(document.body)
+let data=[],mode='box',pts=[],idx=-1,start=null,drag=-1,historyList=[],token='',dim=[],before=''
+function tool(m){setHand(false);mode=m;pts=[];start=null;drag=-1;for(let k of ['box','poly','edit','insert','remove'])$(k).className=k===m?'active':''
+$('tip').textContent={box:'Drag from one corner to the opposite corner.',poly:'Click at least three points, then choose Finish polygon.',edit:'Drag a vertex to move it. Right-click a polygon vertex to remove it.',insert:'Click a polygon edge to insert a point, then drag it in Edit mode.',remove:'Click one vertex of the selected polygon to remove it. Undo restores it.'}[m];draw()}
+function update(){let list=$('objects');list.replaceChildren();data.forEach((a,i)=>list.add(new Option((i+1)+' · '+a.label+(a.box?' • box':' • polygon'),i)));list.selectedIndex=idx;draw()}
+function mark(prev){historyList.push({prev,selected:idx});if(historyList.length>40)historyList.shift();$('state').textContent='Unsaved';update()}
+let z=1,ox=0,oy=0,w=1,h=1,pan=null,hand=false
+function layout(){
+ if(!img.naturalWidth)return
+ const d=Math.min(2,window.devicePixelRatio||1)
+ cv.width=Math.round(cv.clientWidth*d);cv.height=Math.round(cv.clientHeight*d)
+ fit()
+}
+function scaleTo(level,x,y,u,v){
+ z=Math.min(32,Math.max(1,level))
+ let k=Math.min(cv.clientWidth/dim[0],cv.clientHeight/dim[1])*z
+ w=dim[0]*k;h=dim[1]*k
+ ox=x-u*w;oy=y-v*h
+ $('zoom').textContent=Math.round(z*100)+'%'
+ draw()
+}
+function fit(){scaleTo(1,cv.clientWidth/2,cv.clientHeight/2,.5,.5)}
+function zoomBy(f,x=cv.clientWidth/2,y=cv.clientHeight/2){
+ if(z*f<=1)return fit()
+ scaleTo(z*f,x,y,(x-ox)/w,(y-oy)/h)
+}
+$('plus').onclick=()=>zoomBy(1.4)
+$('minus').onclick=()=>zoomBy(1/1.4)
+$('fit').onclick=fit
+$('size').oninput=draw
+$('outline').onchange=draw
+function setHand(on){hand=on;$('pan').classList.toggle('active',hand);cv.style.cursor=hand?'grab':'crosshair'}
+$('pan').onclick=()=>setHand(!hand)
+$('focus').onclick=()=>{
+ let a=data[idx];if(!a){$('tip').textContent='Select an object below first.';return}
+ let X=a.p.map(p=>p[0]),Y=a.p.map(p=>p[1])
+ let l=Math.min(...X),r=Math.max(...X),t=Math.min(...Y),b=Math.max(...Y)
+ let level=.78*z*Math.min(cv.clientWidth/((r-l)*w),cv.clientHeight/((b-t)*h))
+ scaleTo(level,cv.clientWidth/2,cv.clientHeight/2,(l+r)/2,(t+b)/2)
+ if(!pts.length)tool('edit')
+}
+cv.addEventListener('wheel',e=>{
+ if(e.ctrlKey||e.metaKey)return
+ e.preventDefault()
+ if(!start&&!pan)zoomBy(e.deltaY<0?1.2:1/1.2,e.offsetX,e.offsetY)
+},{passive:false})
+new ResizeObserver(layout).observe(cv)
+function draw(){
+if(!img.naturalWidth)return
+g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height)
+g.setTransform(cv.width/cv.clientWidth,0,0,cv.height/cv.clientHeight,0,0)
+g.translate(ox,oy);g.drawImage(img,0,0,w,h);$('area').textContent=''
+if($('hide').checked)return
+function path(p,c,closed){if(!p.length)return;g.beginPath();p.forEach(([x,y])=>g.lineTo(x*w,y*h));if(closed)g.closePath();g.strokeStyle=c;g.lineWidth=1.7;g.stroke();g.fillStyle=c+'25';if(!$('outline').checked)g.fill()}
+data.forEach((a,i)=>{let c=i===idx?'#faca53':'#33f5bf';path(a.p,c,true)
+let x=Math.min(...a.p.map(pt=>pt[0]))*w,y=Math.max(22,Math.min(...a.p.map(pt=>pt[1]))*h)
+g.font='bold 16px sans-serif';g.fillStyle=c;g.fillRect(x,y-22,g.measureText(a.label).width+12,22);g.fillStyle='#102238';g.fillText(a.label,x+6,y-5)
+if(i===idx){let sum=0;a.p.forEach(([x,y],j)=>{let [u,v]=a.p[(j+1)%a.p.length];sum+=x*v-y*u;g.beginPath();g.arc(x*w,y*h,+$('size').value,0,2*Math.PI);g.fillStyle=mode==='remove'?'#ff6555':'white';g.fill();g.lineWidth=1;g.strokeStyle='#142f44';g.stroke()})
+$('area').textContent=Math.round(Math.abs(sum)*dim[0]*dim[1]/2)+' px²'}})
+path(pts,'#fff',mode==='box');for(let [x,y] of pts){g.fillStyle='white';g.fillRect(x*w-4,y*h-4,8,8)}}
+function point(e){let r=cv.getBoundingClientRect(),clamp=x=>Math.max(0,Math.min(1,x));return [clamp((e.clientX-r.left-ox)/w),clamp((e.clientY-r.top-oy)/h)]}
+function rect([x,y],[u,v]){return [[x,y],[u,y],[u,v],[x,v]]}
+function add(){let old=JSON.stringify(data);idx=data.push({label:$('cls').value,p:pts,box:mode==='box'})-1;pts=[];mark(old)}
+function nearest(p){
+ let best=10,found=-1
+ if(idx<0)return -1
+ data[idx].p.forEach(([x,y],i)=>{
+ let distance=Math.hypot((x-p[0])*w,(y-p[1])*h)
+ if(distance<best){found=i;best=distance}
+ })
+ return found
+}
+function removePoint(p){
+ let a=data[idx]
+ if(!a||a.box){$('tip').textContent='Select a polygon below first.';return}
+ let j=nearest(p)
+ if(j<0){$('tip').textContent='Click closer to a vertex.';return}
+ if(a.p.length<=3){$('tip').textContent='A polygon needs at least 3 vertices.';return}
+ let prev=JSON.stringify(data)
+ a.p.splice(j,1)
+ mark(prev)
+ $('tip').textContent='Point removed. '+a.p.length+' vertices left. Undo to restore.'
+}
+cv.oncontextmenu=e=>e.preventDefault()
+cv.onpointerdown=e=>{
+if(e.button===1||(e.button===0&&(hand||e.shiftKey))){e.preventDefault();cv.setPointerCapture(e.pointerId);pan=[e.clientX-ox,e.clientY-oy];return}
+if($('hide').checked||e.offsetX<ox||e.offsetX>ox+w||e.offsetY<oy||e.offsetY>oy+h)return;
+if(e.button===2&&mode==='edit'){removePoint(point(e));return}
+if(e.button!==0)return
+if(mode==='insert'){
+ const a=data[idx]
+ if(!a||a.box){$('tip').textContent='Select a polygon first.';return}
+ const [u,v]=point(e)
+ let best=13,at=-1,target
+ a.p.forEach(([x,y],i)=>{
+ const [X,Y]=a.p[(i+1)%a.p.length],dx=(X-x)*w,dy=(Y-y)*h
+ const t=((u-x)*w*dx+(v-y)*h*dy)/(dx*dx+dy*dy)
+ if(!(t>0&&t<1))return
+ const q=[x+(X-x)*t,y+(Y-y)*t]
+ const d=Math.hypot((q[0]-u)*w,(q[1]-v)*h)
+ if(d<best){best=d;at=i+1;target=q}
+ })
+ if(at<0){$('tip').textContent='Click between two vertices on the outline.';return}
+ let prev=JSON.stringify(data);a.p.splice(at,0,target);mark(prev);tool('edit');return
+}
+if(mode==='remove'){removePoint(point(e));return}
+cv.setPointerCapture(e.pointerId);let p=point(e)
+if(mode==='poly'){pts.push(p);draw();return}
+start=p;before=JSON.stringify(data)
+if(mode==='edit'&&idx>=0){drag=nearest(p)}}
+cv.onpointermove=e=>{if(pan){ox=e.clientX-pan[0];oy=e.clientY-pan[1];draw();return}if(!start)return;let p=point(e)
+if(mode==='box')pts=rect(start,p)
+if(drag>=0){let a=data[idx];if(a.box){let opp=JSON.parse(before)[idx].p[(drag+2)%4];a.p=rect(p,opp)}else a.p[drag]=p}draw()}
+cv.onpointercancel=()=>{pan=null;start=null;drag=-1};cv.onpointerup=e=>{if(pan){pan=null;return}if(!start)return;let p=point(e);if(mode==='box'&&p[0]!=start[0]&&p[1]!=start[1]){pts=rect(start,p);add()}if(drag>=0&&before!==JSON.stringify(data))mark(before);start=null;drag=-1;pts=[];draw()}
+for(let m of ['box','poly','edit','insert','remove'])$(m).onclick=()=>tool(m)
+$('finish').onclick=()=>{if(mode==='poly'&&pts.length>=3)add()}
+$('objects').onchange=e=>{idx=e.target.selectedIndex;tool('edit')}
+$('hide').onchange=draw
+$('undo').onclick=()=>{if(pts.length){pts.pop();draw()}else if(historyList.length){let h=historyList.pop();data=JSON.parse(h.prev);idx=Math.min(h.selected,data.length-1);$('tip').textContent='Last change undone.';$('state').textContent='Unsaved';update()}}
+$('del').onclick=()=>{if(idx>=0&&confirm('Delete this entire object?')){let old=JSON.stringify(data);data.splice(idx,1);idx=data.length-1;mark(old)}}
+$('rename').onclick=()=>{if(idx>=0){let old=JSON.stringify(data);data[idx].label=$('cls').value;mark(old)}}
+$('save').onclick=()=>submit(false)
+$('advance').onclick=()=>submit(true)
+function submit(advance){if(pts.length){$('state').textContent='Finish polygon first';return}
+post('setComponentValue',{value:{token,data,advance,nonce:Date.now()},dataType:'json'});$('state').textContent='Sent'}
+window.onmessage=e=>{if(e.source!==parent||e.data.type!=='streamlit:render')return;let a=e.data.args
+if(token===a.token)return;token=a.token;dim=a.dim;data=a.items;idx=data.length-1;historyList=[];$('cls').replaceChildren();a.names.forEach(n=>$('cls').add(new Option(n,n)));img.onload=()=>{layout();tool('box');update();resize()};img.src=a.src}
+post('componentReady',{apiVersion:1})
+</script>

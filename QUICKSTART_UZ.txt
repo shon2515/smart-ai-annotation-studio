@@ -1,0 +1,14 @@
+ANNOTATION STUDIO V2
+
+1. Eski dasturda Save changes qiling. Export bo‘limida Reviewed images only belgisini olib tashlab, Prepare ZIP va Download dataset ni bosing.
+2. Ctrl+C bilan to‘xtating. Eski kodni nusxalang. ZIP ichidagi fayllarni app.py turgan papkaga ko‘chiring. .venv va data saqlanadi.
+3. start-v2.bat ni oching. Lokal manzil terminalda chiqadi.
+4. Upload orqali oldingi studio_export.zip ni butunligicha yuklang. Load my files bosing. Eski ZIP dan review holati qaytmaydi.
+5. Local projects da loyiha nomini kiriting va Save project bosing. Har bosish yangi nusxa saqlaydi. Dastur qayta ochilganda Versions dan tanlab Open version bosing.
+6. Mashina segmentatsiyasi uchun AI suggestions ni oching. Unreviewed only, car, 0.35 tanlang. Boxes only o‘chiq bo‘lsin. Replace annotations tekshirilmagan rasmlardagi eski belgilarni almashtiradi. Run YOLO bosing.
+7. Zoom to object, Edit, Delete point, Add point orqali tahrirlang. Add point ni bosib, ikki nuqta orasidagi chiziqni bosing. Yangi nuqtani suring. Save, review & next tekshiruvni tasdiqlaydi. Har bir necha rasmdan so‘ng Save project bosing.
+8. Quality control sahifasida Empty va Boxes present filtrlarini ko‘ring. Segmentatsiya uchun barcha kerakli obyektlarda polygon bo‘lishi kerak. Import log dastlabki holatni aks ettiradi.
+9. Export bo‘limida Segmentation images sonini tekshiring. Reviewed images only va Prepare ZIP orqali tekshirilgan qismini yuklab oling.
+10. GitHub uchun faqat kod, README va ruxsatli misollarni tanlang. .venv, data, rasmlar, mijoz fayllari va mahalliy bazani qo‘shmang.
+
+Lokal baza %USERPROFILE%\AnnotationStudio\studio.sqlite3 ichida saqlanadi. Har nusxa rasmlarni ham saqlaydi. Avtomatik saqlash yo‘q.
