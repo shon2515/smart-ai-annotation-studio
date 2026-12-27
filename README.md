@@ -1,68 +1,134 @@
 # Smart AI Annotation Studio V2
 
-Review and correct YOLO predictions, check dataset quality and package the results for training. The manual editor runs without model weights or API keys.
+A Streamlit app for preparing image datasets for object detection and instance segmentation. Draw boxes and polygons, correct YOLO11 predictions, and check labels before exporting your dataset.
 
-| Bounding boxes | Polygon review |
+**Try it without an AI model or API key.** The app includes three practice datasets and a manual editor.
+
+| Bounding box editor | Polygon editor |
 | --- | --- |
-| ![Traffic practice boxes](examples/Traffic.png) | ![Fruit practice polygons](examples/Fruit.png) |
+| ![Two vehicles labeled with bounding boxes](examples/Traffic.png) | ![Fruit outlines with editable polygon vertices](examples/Fruit.png) |
 
-These examples show the editor rendering synthetic labels. For a real image, use the optional YOLO11 workflow below.
+*Both examples use synthetic images with preset labels.*
 
-## Reproducible checks
+## What you can do
 
-| Synthetic fixture | Input | Observed result |
-| --- | --- | --- |
-| Traffic | 50 images, 100 boxes | 100 labels after YOLO detection export and reimport |
-| Fruit | 50 images, 100 polygons | 100 labels after YOLO segmentation export and reimport |
-| QC challenge | 50 inputs | 49 readable images, 94 accepted annotations, 6 import findings |
+- **Label images** by drawing boxes or polygons and assigning classes.
+- **Speed up review** with optional YOLO11 predictions. Run the model on one image, all images, or only those awaiting review.
+- **Refine object boundaries** with zoom, pan, and tools to add, move, or delete polygon points.
+- **Check dataset quality** by looking for duplicate images, missing labels, invalid coordinates, and unexpected class counts.
+- **Resume local projects** from a saved SQLite snapshot, including review progress.
+- **Export** YOLO, COCO, and Pascal VOC annotations, PNG masks, transparent cutouts, and an Excel audit.
 
-[Inspect the Excel audit](examples/audit.xlsx) to see the affected filenames and review status. The six findings cover duplicate pixels, an unreadable file, a missing label file, a repeated annotation, an unknown class ID and invalid coordinates. These checks measure data handling. Model accuracy requires separate ground truth.
+## Quick start on Windows
 
-## Windows quick start
+Install Python 3.12 and open the folder containing `app.py`. Double-click `start.bat` to set up the manual editor, or run these commands in PowerShell.
 
-Extract the project, open the folder containing app.py and run start.bat with Python 3.12 installed. Alternatively, use PowerShell from this directory.
-
-~~~powershell
+```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m streamlit run app.py --server.address 127.0.0.1
-~~~
+```
 
-Run the checks with .\.venv\Scripts\python.exe -m unittest. The tests cover import issues, the two YOLO round trips, archive integrity, object counts and page switching.
+Open the local URL printed in the terminal.
 
-## Walkthrough
+## Try your first review
 
-1. Traffic generates 50 original geometric scenes with 100 boxes. Drag to add a box. Select the object below the image and click Edit to move its corners. Use Apply class to reassign a label.
-2. Choose Fruit and Load 50 samples. Draw a polygon with at least three clicks, then finish it. Drag individual vertices in Edit mode. Original toggles the overlay. The area is geometric in source pixels squared.
-3. Save changes to send the complete image annotation list to the Python session. Mark reviewed after checking. Changing images discards unsent work. Refreshing the browser or loading a new set can clear the session.
-4. Load QC challenge. Expect 49 readable images, two empty images and six import findings across 50 inputs. One image is deliberately unreadable. Compare the Excel log with the original ZIP. Findings describe the initial import and remain after edits.
-5. Prepare and download a ZIP before closing. Keep the original dataset. To resume from an export, upload the entire ZIP. This reimports the corresponding geometry only. Source IDs are recorded in COCO JSON. Review status does not round-trip.
+1. Choose **Fruit** in the sidebar and click **Load 50 samples**.
+2. Select an object below the image and click **Zoom to object**.
+3. Click **Edit** and drag a point to adjust the outline. Use **Add point** or **Delete point** to refine it.
+4. Click **Save, review & next** to confirm the image and move to the next pending one.
+5. Open **Quality control** to check empty images, class counts, and import findings.
+6. Open **Export**, check the image counts, and click **Prepare ZIP** followed by **Download dataset**.
 
-## Input and output conventions
+**Save before switching images.** Unsaved edits can be lost when you navigate away. For longer sessions, use local project snapshots.
 
-- Use distinct filename stems and matching .txt files. One classes.txt in ID order or enter names in the sidebar. IDs start at zero. Do not include unrelated TXT manifests. ZIP paths are flattened by stem. Use one dataset at a time.
-- JPG, PNG or WebP. Label rows use normalized center x, center y, width, height or alternating polygon vertices after the class ID. Use upright images. No CSV, RLE or JSON import.
-- Up to 500 images, 16 MP per image, 100 MP total and 110 MB of unpacked input. Use small batches, especially on hosted systems. All processing and archive creation use memory.
-- The import log flags exact decoded pixel duplicates, unreadable images, missing or orphan label files, invalid rows and repeated annotations. It cannot verify semantic correctness or polygon self-intersection. Duplicates stay in the same partition. Review all negatives.
-- The split is approximately 80/10/10 by distinct image, seed 42. Fewer than three unique images go to train only. Segmentation filters after splitting, so check for missing splits and class coverage. Split related video frames manually by sequence for evaluation.
-- Detection and Pascal VOC include enclosing boxes for polygons. COCO JSON and VOC reference the PNG files under detect/images by split. Only fully polygon-annotated images enter YOLO segment. Masks and transparent cutouts combine polygons only. Mixed images have partial masks. Excel includes the source import log.
+## Import and AI setup
 
-## Optional AI
+<details>
+<summary><strong>Work with your own images</strong></summary>
 
-Stop the server with Ctrl+C, install with .\.venv\Scripts\python.exe -m pip install -r ai.txt and relaunch. YOLO11n-seg downloads weights on first use. Use real photos with COCO categories. This model supplies boxes and polygons. It does not learn new classes from the dropdown. Inference may use CPU. Review predictions before export. Run on one image first because predictions replace the selected annotations. No training is required.
+Upload JPG, PNG, or WebP images individually or in a ZIP. You can start with unlabeled images or import existing YOLO labels.
 
-For a small hosted demo, use app.py as the entry point and requirements.txt for the manual editor and audit features. Include the editor folder. AI dependencies are separate. Keep private datasets local. Before publishing review the terms of each dataset and the optional [Ultralytics model](https://docs.ultralytics.com/models/yolo11/).
+- Match each image to its label by filename, such as `car_01.jpg` and `car_01.txt`. Keep filenames unique across folders.
+- Add a `classes.txt` file with one class per line, starting at ID 0, or enter the names in the sidebar. The file takes priority.
+- For boxes, use normalized center coordinates, width, and height. For polygons, use normalized coordinate pairs after the class ID.
 
-## Suggested practice
+The import log records issues found when you loaded the dataset. If you started with images alone, missing TXT files are expected. Check the current review queue to see what still needs work.
 
-- [COCO8-Seg](https://docs.ultralytics.com/datasets/segment/coco8-seg/) for real photos. Start with images only. For label import supply all COCO class names in official order.
-- [Car Object Detection](https://www.kaggle.com/datasets/sshikamaru/car-object-detection) for manual and automatic car boxes. Start with JPGs.
-- [Ripe and Unripe Tomatoes](https://www.kaggle.com/datasets/sumn2u/riped-and-unriped-tomato-dataset/versions/2) for manual polygon correction. Use the segmentation subset and its own class order.
+</details>
 
-## V2 review workflow
+<details>
+<summary><strong>Optional YOLO11 auto-labeling</strong></summary>
 
-Launch start-v2.bat in the existing Windows installation for local SQLite snapshots. For a fresh installation first set up Python 3.12 and the dependencies above. Save the image, then use Save project to persist the session including review status. Reopen a version from the sidebar. Each version stores a complete copy under the local user profile in AnnotationStudio/studio.sqlite3. Keep STUDIO_LOCAL unset on shared servers.
+Stop the server with **Ctrl+C**, then run the following commands.
 
-Use Zoom to object, wheel zoom, Shift-drag and Add point to refine outlines. Save, review & next moves to the next pending image. Limit model inference to unreviewed images and optionally select matching COCO names. Check for empty images or remaining boxes before segmentation export.
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r ai.txt
+.\.venv\Scripts\python.exe -m streamlit run app.py --server.address 127.0.0.1
+```
 
-V2 accepts the complete original Studio export ZIP including its COCO files and detection images. Geometry is recovered and review status resets. Use local versions for an exact review checkpoint. To run all tests use python -m unittest.
+Open **AI suggestions**, choose **Current image**, and click **Run YOLO** after confirming replacement. Enable **Boxes only** for detection or leave it off to request polygons.
+
+**Running YOLO replaces existing labels in the selected images.** Save a snapshot first. After reviewing a few images, choose **Unreviewed only** to preserve completed work.
+
+The [YOLO11n-seg model](https://docs.ultralytics.com/models/yolo11/) downloads its weights on first use. It recognizes pretrained COCO categories. Adding a custom class to the editor lets you label it manually. Teaching the model to recognize it requires training.
+
+</details>
+
+## Save and resume
+
+| Goal | How to do it |
+| --- | --- |
+| Keep edits in the current session | Click **Save changes** before leaving an image. |
+| Resume with review progress | After initial setup, launch `start-v2.bat`. Click **Save project** and later choose **Open version**. |
+| Recover annotations from an export | Upload the complete Studio ZIP. Boxes and polygons are restored, and review status resets. |
+
+Each local snapshot stores a full copy in `%USERPROFILE%\AnnotationStudio\studio.sqlite3`. Snapshots are saved manually.
+
+## Export guide
+
+| Output | What it contains |
+| --- | --- |
+| YOLO detection and Pascal VOC | Boxes for all objects, including boxes fitted around polygons |
+| YOLO segmentation | Images with at least one annotation and polygon labels for every object |
+| COCO JSON | Object coordinates, available polygons, and source image IDs |
+| PNG masks and cutouts | Combined polygon regions for each image |
+| Excel audit | Image review status, class counts, and the original import log |
+
+<details>
+<summary>How the dataset is split</summary>
+
+The app aims for an **80% training, 10% validation, and 10% test** split using seed 42. Exact image duplicates stay together. With fewer than three distinct images, all go into training.
+
+Before training, check each split for class coverage and empty images. Segmentation filtering happens after splitting. For video frames, group related images by recording before evaluation to avoid overlap between training and test data.
+
+</details>
+
+## Test results
+
+The included tests check import handling, export and reimport, local snapshots, and page navigation.
+
+| Practice dataset | Input | Observed result |
+| --- | --- | --- |
+| Traffic | 50 images, 100 boxes | 100 boxes after YOLO export and reimport |
+| Fruit | 50 images, 100 polygons | 100 polygons after YOLO export and reimport |
+| QC challenge | 50 inputs | 49 readable images, 94 accepted annotations, 6 import findings |
+
+[View the sample Excel audit](examples/audit.xlsx) to see the six findings. They cover a duplicate image, an unreadable file, a missing label file, a repeated annotation, an unknown class ID, and invalid coordinates.
+
+These tests measure how the app handles data. Evaluating model accuracy requires independently verified labels.
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest
+```
+
+<details>
+<summary><strong>Limits and deployment</strong></summary>
+
+- Each batch supports up to 500 images, 16 megapixels per image, 100 megapixels total, and 110 MB of unpacked input. Use smaller batches if memory is limited.
+- Import checks cannot confirm that the assigned class is correct or that a polygon follows the object boundary. Review annotations visually.
+- For a hosted manual demo, use `app.py`, `requirements.txt`, and the `editor/` folder. Keep `STUDIO_LOCAL` unset on shared servers and use private datasets locally.
+
+</details>
+
+**Built with** Python, Streamlit, JavaScript Canvas, Pillow, SQLite, OpenPyXL, and optional Ultralytics YOLO11.
